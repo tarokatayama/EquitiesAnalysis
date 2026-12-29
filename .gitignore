@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Personal data never belongs in the repository
+data/
+*.sqlite

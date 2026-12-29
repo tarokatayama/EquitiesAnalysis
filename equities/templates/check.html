@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ c.ticker }} figures to check{% endblock %}
+{% block body %}
+<h1>{{ c.ticker }}: figures to check</h1>
+<p>These are the filing figures behind the year ended {{ end.strftime('%B %d, %Y') }}. Open the
+filing and compare them with its financial statements. <a href="/stock/{{ c.ticker }}">Back to the
+report</a></p>
+<form method="get"><label>Year <select name="year">{% for y in years|reverse %}
+  <option {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}</select></label>
+  <button>Show</button></form>
+<div class="scroll"><table>
+<tr><th>Item</th><th>Value</th><th>SEC label</th><th>Filed</th></tr>
+{% for i in items %}<tr><td>{{ i.item.replace('_', ' ')|capitalize }}</td>
+<td>{% if i.item == 'eps' %}{{ i.fact.value|price }}{% elif i.item == 'shares'
+  %}{{ i.fact.value|millions }}{% else %}${{ '{:,.0f}'.format(i.fact.value / 1e6) }}M{% endif %}
+  {% if i.fact.split_factor != 1 %}(adjusted {{ '%g'|format(i.fact.split_factor) }}:1 for
+  splits){% endif %}</td>
+<td>{{ i.fact.tag }}</td><td><a href="{{ i.url }}" rel="noreferrer">{{ i.fact.form }},
+{{ i.fact.filed }}</a></td></tr>{% endfor %}
+</table></div>
+{% endblock %}

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}{{ m.ticker }} report{% endblock %}
+{% macro chart(id) %}<div class="chart" data-chart="{{ id }}"><h3>{{ charts[id].title }}</h3></div>{% endmacro %}
+{% macro yearly(lines) %}<div class="scroll"><table>
+<tr><th>Year</th>{% for y in m.rows %}<th title="Year ended {{ y.end }}">{{ y.year }}</th>{% endfor %}<th title="Last 12 months, to {{ m.ttm.end }}">Last 12 mo.</th></tr>
+{% for label, key, kind in lines %}<tr><td>{{ label }}</td>
+{% for y in m.rows + [m.ttm] %}<td>{% set v = y[key] %}{% if kind == 'pct' %}{{ v|pct }}{% elif kind == 'money' %}{{ v|money }}{% elif kind == 'price' %}{{ v|price }}{% elif kind == 'millions' %}{{ v|millions }}{% else %}{{ v|num }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</table></div>{% endmacro %}
+{% macro valuation(c) %}<td>{{ c.price|price }}</td><td>{{ c.quote.marketCap|money }}</td>
+<td>{{ c.value.pe|num }}{% if c.pe_warning %}<span title="{{ c.pe_warning }}">*</span>{% endif %}</td>
+<td>{{ c.quote.forwardPE|num }}</td><td>{{ c.value.ev_ebit|num }}</td><td>{{ c.value.fcf_yield|pct }}</td>{% endmacro %}
+{% block body %}
+<h1>{{ m.name|title }} ({{ m.ticker }})</h1>
+<p class="muted">{{ r.industry }}{% if m.price %} · {{ m.price|price }}{% endif %}
+ · 12-month figures to {{ m.ttm.end or 'unknown' }}{% if r.filing_url %}
+ · <a href="{{ r.filing_url }}" rel="noreferrer">Latest 10-K</a>{% endif %}
+ · <a href="/stock/{{ m.ticker }}/check">Check the figures</a></p>
+{% if r.financial %}<p class="note"><b>Not well supported.</b> This is a bank, insurer, broker or
+property company. Margins, capex, ROIC and EV/EBIT are poor guides to these businesses.</p>{% endif %}
+{% if r.warnings %}<div class="note"><b>Data problems</b><ul>{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+{% if r.disagreements %}<div class="note"><b>Our figures and Yahoo's differ by more than 5%</b><ul>
+{% for d in r.disagreements %}<li>{{ d.name }}: {% if d.kind == 'money' %}{{ d.ours|money }} from filings, {{ d.yahoo|money }} on Yahoo{% elif d.kind == 'percent' %}{{ d.ours|pct }} from filings, {{ d.yahoo|pct }} on Yahoo{% else %}{{ d.ours|num }} from filings, {{ d.yahoo|num }} on Yahoo{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+
+<h2>Strengths and concerns</h2>
+<div class="cols">{% for kind, empty in (('strength', 'No strength rules were met.'), ('concern', 'No concern rules were met.')) %}<div>
+{% for f in r.flags if f.kind == kind %}<div class="flag {{ kind }}"><b>{{ f.title }}</b>
+<div>{{ f.numbers }}</div><div class="muted">Rule: {{ f.rule }}.</div></div>
+{% else %}<p class="muted">{{ empty }}</p>{% endfor %}</div>{% endfor %}</div>
+{% if r.unchecked %}<p class="muted">Not checked, for lack of data: {{ r.unchecked|join('; ') }}.</p>{% endif %}
+
+<h2>Valuation</h2>
+{% if m.pe_warning %}<p class="note"><b>PE is not a good guide here.</b> {{ m.pe_warning }} Look at EV/EBIT and free cash flow yield, and at several years rather than one.</p>{% endif %}
+<div class="scroll"><table>
+<tr><th>Company</th><th>Price</th><th>Market value</th><th>PE</th><th>Forward PE</th><th>EV/EBIT</th><th>Free cash flow yield</th></tr>
+<tr class="self"><td>{{ m.ticker }}</td>{{ valuation(m) }}</tr>
+{% for p in r.peers %}<tr><td><a href="/stock/{{ p.ticker }}">{{ p.ticker }}</a></td>{{ valuation(p) }}</tr>{% endfor %}
+<tr class="mid"><td>Peer median</td><td></td><td></td><td>{{ r.peer_pe_median|num }}</td><td></td><td>{{ r.peer_ev_ebit_median|num }}</td><td>{{ r.peer_fcf_yield_median|pct }}</td></tr>
+<tr><td>{{ m.ticker }}'s own median</td><td></td><td></td><td>{{ r.own_pe_median|num }}</td><td></td><td></td><td></td></tr>
+</table></div>
+<p class="muted">Price, market value and forward PE come from Yahoo. The rest is calculated from SEC
+filings and those prices. * marks a PE distorted by unusual earnings, which the peer median leaves out.</p>
+{{ chart('pe') }}
+<form method="post" action="/stock/{{ m.ticker }}/peers"><label>Peers
+<input name="peers" size="42" value="{{ r.peer_tickers|join(', ') }}"></label> <button>Save peers</button></form>
+{% if r.peers_suggested %}<p class="muted">These peers are Yahoo's largest companies in the same industry. Remove any that aren't real competitors.</p>{% endif %}
+
+<h2>Growth and profitability</h2>
+<div class="cols">{{ chart('roic') }}{{ chart('operating_margin') }}</div>
+{{ yearly([('Revenue','revenue','money'),('Revenue growth','revenue_growth','pct'),('Earnings per share','eps','price'),('EPS growth','eps_growth','pct'),('Gross margin','gross_margin','pct'),('Operating margin','operating_margin','pct'),('Return on invested capital','roic','pct')]) }}
+
+<h2>Capex and cash</h2>
+{{ chart('capex_to_revenue') }}
+{{ yearly([('Operating cash flow','operating_cash_flow','money'),('Capex','capex','money'),('Capex / revenue','capex_to_revenue','pct'),('Capex / operating cash flow','capex_to_ocf','pct'),('Free cash flow','fcf','money'),('Free cash flow / net income','fcf_to_net_income','pct')]) }}
+
+<h2>Financial health and shareholder returns</h2>
+{{ yearly([('Debt','debt','money'),('Net debt','net_debt','money'),('Interest coverage','interest_cover','num'),('Diluted shares','shares','millions'),('Buybacks','buybacks','money'),('Dividends','dividends','money'),('Stock compensation','stock_comp','money'),('Stock compensation / revenue','stock_comp_to_revenue','pct')]) }}
+<p class="muted">– means the company didn't report the item, or the ratio has no meaning. Negative net debt means
+more cash than debt. Debt and ROIC leave out operating leases. Years ending January to May are listed under the
+previous year.</p>
+<form method="post" action="/stock/{{ m.ticker }}/refresh"><button>Refresh data now</button></form>
+
+<script>
+const charts = {{ charts|tojson }};
+const NS = "http://www.w3.org/2000/svg";
+function el(parent, name, attrs, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.append(e); return e;
+}
+function html(parent, name, cls, text) {
+  const e = document.createElement(name); if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text; parent.append(e); return e;
+}
+function step(range) {
+  const raw = range / 4, p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map(x => x * p).find(x => x >= raw);
+}
+for (const box of document.querySelectorAll("[data-chart]")) {
+  const c = charts[box.dataset.chart], colors = ["var(--s1)", "var(--s2)"];
+  const series = c.series.filter(s => s.values.some(v => v !== null));
+  const all = series.flatMap(s => s.values).filter(v => v !== null);
+  if (all.length < 2) { html(box, "p", "muted", "Not enough data to draw."); continue; }
+  const color = s => colors[c.series.indexOf(s)];
+  const show = v => v === null ? "–" : c.format === "percent" ? (v * 100).toFixed(1) + "%" : v.toFixed(1);
+  if (series.length > 1) {
+    const legend = html(box, "div", "legend");
+    for (const s of series) {
+      const item = html(legend, "span"); html(item, "span", "key").style.color = color(s);
+      item.append(s.name);
+    }
+  }
+  const W = 520, H = 210, L = 48, R = 14, T = 12, B = 26;
+  let lo = Math.min(0, ...all), hi = Math.max(...all, 0);
+  const st = step(hi - lo || 1); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+  const x = i => L + i * (W - L - R) / Math.max(1, c.years.length - 1);
+  const y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+  const svg = el(box, "svg", {viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img",
+    "aria-label": c.title + ". Use the arrow keys to read each year."});
+  const digits = c.format === "percent" ? (st < 0.01 ? 1 : 0) : (st < 1 ? 1 : 0);
+  for (let v = lo; v <= hi + st / 2; v += st) {
+    el(svg, "line", {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)"});
+    el(svg, "text", {x: L - 8, y: y(v) + 4, "text-anchor": "end", "font-size": 12, fill: "var(--muted)"},
+      c.format === "percent" ? (v * 100).toFixed(digits) + "%" : v.toFixed(digits));
+  }
+  c.years.forEach((yr, i) => { if ((c.years.length - 1 - i) % 3 === 0)
+    el(svg, "text", {x: x(i), y: H - 6, "text-anchor": i === c.years.length - 1 ? "end" : "middle",
+      "font-size": 12, fill: "var(--muted)"}, yr); });
+  for (const s of series) {
+    let d = "", pen = false;   // a missing year leaves a gap, never a joined line
+    s.values.forEach((v, i) => { if (v === null) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${x(i)},${y(v)}`; pen = true;
+      const alone = (i === 0 || s.values[i - 1] === null) && (i === s.values.length - 1 || s.values[i + 1] === null);
+      if (alone) el(svg, "circle", {cx: x(i), cy: y(v), r: 4, fill: color(s)}); });
+    el(svg, "path", {d, fill: "none", stroke: color(s), "stroke-width": 2, "stroke-linejoin": "round"});
+  }
+  const hair = el(svg, "line", {y1: T, y2: H - B, stroke: "var(--muted)", visibility: "hidden"});
+  const dots = series.map(s => el(svg, "circle", {r: 4, fill: color(s), stroke: "var(--bg)", "stroke-width": 2, visibility: "hidden"}));
+  const tip = html(box, "div", "tip"); tip.hidden = true;
+  let at = c.years.length - 1;
+  const move = i => {
+    at = Math.max(0, Math.min(c.years.length - 1, i));
+    hair.setAttribute("x1", x(at)); hair.setAttribute("x2", x(at)); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(); html(tip, "div", "muted", c.years[at]);
+    series.forEach((s, k) => {
+      const v = s.values[at], row = html(tip, "div");
+      html(row, "span", "key").style.color = color(s); html(row, "b", "", show(v)); row.append(" " + s.name);
+      dots[k].setAttribute("visibility", v === null ? "hidden" : "visible");
+      if (v !== null) { dots[k].setAttribute("cx", x(at)); dots[k].setAttribute("cy", y(v)); }
+    });
+    tip.hidden = false;
+    const px = x(at) / W * box.clientWidth;
+    tip.style.left = (px > box.clientWidth / 2 ? px - tip.offsetWidth - 12 : px + 12) + "px";
+  };
+  const hide = () => { tip.hidden = true; for (const e of [hair, ...dots]) e.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", e => { const b = svg.getBoundingClientRect();
+    move(Math.round(((e.clientX - b.left) / b.width * W - L) / (W - L - R) * (c.years.length - 1))); });
+  svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide);
+  svg.addEventListener("focus", () => move(at));
+  svg.addEventListener("keydown", e => { const by = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (by) { e.preventDefault(); move(at + by); } });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Vet a company</h1>
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+<p>Enter the ticker of a US-listed company to see its valuation, profitability, capex and
+financial health against its peers. The first report takes longer, while filings download.</p>
+<form action="/" method="get"><input name="ticker" aria-label="Ticker" placeholder="COST" required
+  autofocus> <button>Open report</button></form>
+{% endblock %}
