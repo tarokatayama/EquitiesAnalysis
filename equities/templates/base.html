@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Equities analysis{% endblock %}</title>
+<style>
+:root { color-scheme: light dark; --bg:#fff; --ink:#191919; --muted:#666; --line:#e2e2e2;
+  --s1:#257de0; --s2:#f47230; --good:#0aac23; --bad:#dc3c3d; --note:#f6f6f4; }
+@media (prefers-color-scheme: dark) { :root { --bg:#191919; --ink:#efefef; --muted:#9c9c9c;
+  --line:#383838; --s1:#338ced; --s2:#e76624; --note:#242424; } }
+* { box-sizing: border-box; }
+body { margin:0 auto; max-width:1180px; padding:20px 20px 64px; background:var(--bg);
+  color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
+h1 { font-size:26px; margin:20px 0 2px; } h2 { font-size:19px; margin:40px 0 8px; }
+h3 { font-size:15px; margin:0 0 4px; }
+a { color:var(--s1); } p { max-width:72ch; } .muted { color:var(--muted); }
+header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; border-bottom:1px solid var(--line);
+  padding-bottom:12px; } header a.home { font-weight:600; color:inherit; text-decoration:none; }
+header form { margin-left:auto; display:flex; gap:6px; }
+input, button, select { font:inherit; color:inherit; background:var(--bg);
+  border:1px solid var(--muted); border-radius:6px; padding:5px 10px;
+  max-width:100%; }
+button { cursor:pointer; }
+.scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:14px; }
+th, td { padding:6px 7px; text-align:right; border-bottom:1px solid var(--line);
+  white-space:nowrap; font-variant-numeric:tabular-nums; }
+th { font-weight:600; } th:first-child, td:first-child { text-align:left; }
+tr.self td { font-weight:600; } tr.mid td { border-top:2px solid var(--muted); }
+.note { background:var(--note); padding:10px 14px; border-radius:8px; margin:12px 0; }
+.note ul { margin:4px 0; padding-left:20px; }
+.cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:8px 40px; }
+.flag { padding:10px 0; border-bottom:1px solid var(--line); }
+.flag b::before { margin-right:6px; } .strength b::before { content:"▲"; color:var(--good); }
+.concern b::before { content:"▼"; color:var(--bad); } .flag div { font-size:14px; }
+.chart { position:relative; margin:16px 0; max-width:520px; } .chart svg { width:100%; height:auto; display:block; }
+.chart svg:focus-visible { outline:2px solid var(--s1); }
+.legend { display:flex; gap:16px; font-size:13px; color:var(--muted); }
+.key { display:inline-block; width:16px; height:0; border-top:2px solid; vertical-align:middle;
+  margin-right:6px; }
+.tip { position:absolute; top:24px; pointer-events:none; background:var(--bg); font-size:13px;
+  border:1px solid var(--line); border-radius:6px; padding:6px 10px; white-space:nowrap; }
+</style>
+</head>
+<body>
+<header><a class="home" href="/">Equities analysis</a>
+  <a href="/settings">Settings</a>
+  <form action="/" method="get"><input name="ticker" aria-label="Ticker" placeholder="Ticker"
+    size="9" required><button>Open report</button></form></header>
+{% block body %}{% endblock %}
+</body>
+</html>

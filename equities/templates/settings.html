@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Settings</h1>
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+<p>The SEC asks automated tools to give a contact name and email address. What you enter is sent
+to the SEC, and nobody else, with each download of filings.</p>
+<form method="post"><input name="contact" size="40" value="{{ contact }}" required
+  aria-label="Contact name and email" placeholder="Your Name you@example.com">
+  <button>Save</button></form>
+<p class="muted">Settings, peer lists and downloaded data are kept in {{ folder }}.</p>
+{% endblock %}
