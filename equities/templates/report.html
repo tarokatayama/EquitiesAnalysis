@@ -55,7 +55,9 @@ filings and those prices. * marks a PE distorted by unusual earnings, which the 
 <h2>Financial health and shareholder returns</h2>
 {{ yearly([('Debt','debt','money'),('Net debt','net_debt','money'),('Interest coverage','interest_cover','num'),('Diluted shares','shares','millions'),('Buybacks','buybacks','money'),('Dividends','dividends','money'),('Stock compensation','stock_comp','money'),('Stock compensation / revenue','stock_comp_to_revenue','pct')]) }}
 <p class="muted">– means the company didn't report the item, or the ratio has no meaning. Negative net debt means
-more cash than debt. Debt and ROIC leave out operating leases. Years ending January to May are listed under the
+more cash than debt. Debt includes finance leases; debt and ROIC leave out operating leases.
+{% if m.ttm.leases_date %}Finance leases in the latest debt figure are as of {{ m.ttm.leases_date }}, the last date
+they were reported.{% endif %} Years ending January to May are listed under the
 previous year.</p>
 <form method="post" action="/stock/{{ m.ticker }}/refresh"><button>Refresh data now</button></form>
 

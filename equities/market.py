@@ -4,14 +4,20 @@ Yahoo can change or block this at any time, so nothing else may depend on it:
 the report must still work from filings alone.
 """
 import math
+import time
 from bisect import bisect_right
 from datetime import date
 
 from . import store
 
+RETRY_AFTER = 1.5  # seconds
 FIELDS = ["shortName", "quoteType", "currency", "currentPrice", "marketCap", "trailingPE",
           "forwardPE", "totalRevenue", "grossMargins", "operatingMargins", "industry",
           "industryKey"]
+
+
+# Yahoo sometimes answers with only part of a quote.
+ESSENTIAL = ["currentPrice", "marketCap", "industryKey"]
 
 
 class MarketError(Exception):
@@ -22,14 +28,26 @@ def _number(v):
     return None if isinstance(v, float) and not math.isfinite(v) else v
 
 
+def complete(q):
+    return all(q.get(k) is not None for k in ESSENTIAL)
+
+
 def quote(ticker, refresh=False):
     def fetch():
         import yfinance as yf
-        info = yf.Ticker(ticker).info or {}
-        if not info.get("quoteType"):
+        best = {}
+        for attempt in range(2):
+            if attempt:
+                time.sleep(RETRY_AFTER)
+            info = yf.Ticker(ticker).info or {}
+            if info.get("quoteType"):
+                best = {**best, **{k: v for k, v in info.items() if v is not None}}
+            if complete(best) or best.get("quoteType") not in (None, "EQUITY"):
+                break
+        if not best:
             raise MarketError("Yahoo returned no data for this ticker.")
-        return {k: _number(info.get(k)) for k in FIELDS}
-    return store.cached(f"quote_{ticker}", store.DAY, fetch, refresh)
+        return {k: _number(best.get(k)) for k in FIELDS}
+    return store.cached(f"quote_{ticker}", store.DAY, fetch, refresh, usable=complete)
 
 
 def history(ticker, refresh=False):

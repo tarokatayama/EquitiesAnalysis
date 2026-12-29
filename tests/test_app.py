@@ -84,6 +84,27 @@ def test_old_copy_is_used_when_a_download_fails():
         store.cached("never", 60, fail)
 
 
+def test_saved_filings_without_newly_added_labels_are_downloaded_again(monkeypatch):
+    calls = []
+    monkeypatch.setattr(sec, "_get", lambda url: calls.append(url) or raw_company())
+    store.cached("facts_1", 60, lambda: {"cik": 1, "facts": {}})
+    assert "Revenues" in sec.company_facts(1)[0]["facts"]["us-gaap"]
+    sec.company_facts(1)
+    assert len(calls) == 1
+
+
+def test_partial_quote_is_retried_and_not_kept_for_the_day(monkeypatch):
+    import yfinance
+    partial = {"quoteType": "EQUITY", "trailingPE": 15.0}
+    full = {**partial, "currentPrice": 10.0, "marketCap": 1e9, "industryKey": "x"}
+    answers = [partial, partial, partial, full]
+    monkeypatch.setattr(market, "RETRY_AFTER", 0)
+    monkeypatch.setattr(yfinance, "Ticker", lambda t: type("T", (), {"info": answers.pop(0)}))
+    assert market.quote("X")[0]["currentPrice"] is None
+    assert market.quote("X")[0]["currentPrice"] == 10.0
+    assert market.quote("X")[0]["marketCap"] == 1e9 and not answers
+
+
 def test_price_is_the_last_close_before_a_weekend():
     price_on = market.price_lookup({"dates": ["2024-01-05"], "closes": [10.0]})
     from datetime import date

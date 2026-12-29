@@ -31,8 +31,29 @@ from, and a link to the filing. Differences of more than 5% from Yahoo are shown
 
 ## Status
 
-The first milestone is built and passes its tests on invented data. **It has not yet been checked
-against real filings.** See [docs/design.md](docs/design.md) for the design and what comes next.
+The first milestone is built and was checked on December 29, 2026 against the filing documents on
+www.sec.gov, not only the SEC data feed the tool reads.
+
+**Checked, and matching the filings after fixes:**
+
+- Costco: 10-Ks for the years ended August 2026 and September 2023, which cover 2021 to 2026.
+- Walmart, Target, BJ's and Kroger: the 10-K for the year ended January 2026. Its earlier
+  comparison years were checked too.
+- Revenue, cost of revenue, operating and pretax income, tax, net income, interest, diluted EPS and
+  shares, operating cash flow, capex, buybacks, dividends, stock compensation, cash, debt, equity.
+- Last-12-month figures for all five, recalculated from the latest 10-K and 10-Q.
+- Trailing PE against Yahoo for Costco, Target, BJ's and Kroger; revenue and gross margin for all
+  of those but Target. No difference was over 5%.
+
+**Not checked:**
+
+- Years before 2021 for Costco and before 2023 for the others, against the filing documents.
+- Walmart against Yahoo. Yahoo limited requests from the test machine: Walmart's quote never
+  arrived and Target's was incomplete. Price history worked for all five.
+- Historical PE against another source: Yahoo's library doesn't supply one.
+- Any other company. Different industries may use labels the tool doesn't know yet.
+
+See [docs/design.md](docs/design.md) for the design, known limits and what comes next.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt

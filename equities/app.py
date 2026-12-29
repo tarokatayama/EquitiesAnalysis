@@ -130,5 +130,6 @@ def create_app():
             abort(404)
         return render_template("check.html", c=c, year=year, years=years[-10:],
                                end=c["company"].year_ends[year],
-                               items=report.audit(c["company"], year))
+                               items=report.audit(c["company"], year),
+                               used=next((r for r in c["rows"] if r["year"] == year), None))
     return app

@@ -21,21 +21,33 @@
 
 - **ROIC:** operating income after tax / average of (equity + minority interests + debt - cash and
   short-term investments). Operating leases are left out of every year for consistency.
+- **Debt:** borrowings and finance leases, without operating leases.
 - **Free cash flow:** operating cash flow - capex.
 - **Last 12 months:** last full year + this year to date - the same part of last year.
 - **Historical PE:** split-adjusted price on the day the annual report was filed / that year's
-  diluted earnings per share.
+  diluted earnings per share. Blank if the report came over 180 days after the year ended.
 - **PE is called misleading** when earnings are negative, or net margin is above 1.75 times or
   below half its usual level.
 - **Flag thresholds** are in `equities/flags.py`. They are starting points, open to change.
 
+## Known limits
+
+- **Declared but unpaid dividends** are not counted as debt. Costco owed $13.3 billion at
+  November 22, 2026, so its cash looks larger, and EV/EBIT lower, than after payment.
+- **Interest** is the company's own line. Costco's is before interest income; the four peers'
+  latest figures are after it, so their interest coverage looks a little better.
+- **Finance leases** are often disclosed once a year. The latest debt figure then uses the last
+  year-end amount, and the report says so.
+- **Small short-term borrowings** that a company mentions only in its notes, as Costco does, are missed.
+- **Last 12 months** is blank for an item the quarterly report leaves out, such as Walmart's stock
+  compensation.
+
 ## Next
 
-1. Check Costco against its latest 10-K, using the "Check the figures" page: revenue, operating
-   income, net income, diluted EPS, operating cash flow, capex, cash and debt. Then check Walmart,
-   Target, BJ's and Kroger. Likely trouble spots:
-   - which revenue label each uses, since some include membership fees and some don't;
-   - Walmart's 3-for-1 split in 2024;
-   - debt labels, which vary most between companies.
+1. Finish checking real data. Costco, Walmart, Target, BJ's and Kroger match their latest 10-Ks and
+   10-Qs; the Status section of the README lists exactly what was compared. Still to do:
+   - Walmart's market value, EV/EBIT and the 5% comparison, once Yahoo returns its quote;
+   - older years against the older 10-Ks;
+   - companies from other industries.
 2. Add the moat checklist and links to 10-K sections.
 3. Add the decision record.

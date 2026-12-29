@@ -47,17 +47,19 @@ def ticker_map(refresh=False):
 
 
 def company_facts(cik, refresh=False):
+    from .facts import TAGS
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+    wanted = sorted({t for tags in TAGS.values() for t in tags})
 
     def fetch():
         raw = _get(url)
         # Keep only what is used: the full file can be several megabytes.
-        from .facts import TAGS
-        wanted = {t for tags in TAGS.values() for t in tags}
         gaap = raw.get("facts", {}).get("us-gaap", {})
-        return {"cik": raw["cik"], "entityName": raw.get("entityName", ""),
+        return {"cik": raw["cik"], "entityName": raw.get("entityName", ""), "labels": wanted,
                 "facts": {"us-gaap": {t: gaap[t] for t in wanted if t in gaap}}}
-    return store.cached(f"facts_{cik}", WEEK, fetch, refresh)
+    # A copy saved before a label was added here would look as if the company never used it.
+    return store.cached(f"facts_{cik}", WEEK, fetch, refresh,
+                        usable=lambda v: v.get("labels") == wanted)
 
 
 def industry_code(cik, refresh=False):

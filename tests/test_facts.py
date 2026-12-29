@@ -13,8 +13,10 @@ def test_restated_figure_wins_and_first_filing_date_is_kept():
     raw = raw_company()
     old = next(r for r in rows(raw, "Revenues") if r["end"] == "2020-08-31")
     rows(raw, "Revenues").append({**old, "val": 123.0, "filed": "2021-10-10", "fy": 2021})
-    f = Company(raw).annual("revenue", 2020)
-    assert (f.value, f.filed, f.first_filed) == (123.0, date(2021, 10, 10), date(2020, 10, 10))
+    c = Company(raw)
+    f = c.annual("revenue", 2020)
+    assert (f.value, f.filed) == (123.0, date(2021, 10, 10))
+    assert c.report_date(2020) == date(2020, 10, 10)
 
 
 def test_split_adjusts_only_figures_filed_before_it():
@@ -44,6 +46,46 @@ def test_last_12_months_is_the_full_year_when_no_quarter_follows():
     assert c.ttm("revenue")[:2] == (c.annual("revenue", 2025).value, date(2025, 8, 31))
 
 
+def relabel(raw, old, new, move=lambda r: True, copy=lambda r: False):
+    """Give some of a label's figures another label, as companies sometimes do."""
+    units = raw["facts"]["us-gaap"][old]["units"]["USD"]
+    raw["facts"]["us-gaap"][new] = {"units": {"USD": [r for r in units if move(r) or copy(r)]}}
+    units[:] = [r for r in units if not move(r)]
+
+
+def test_last_12_months_follows_a_label_change_only_if_the_labels_agree():
+    raw = raw_company()
+    want = Company(raw).ttm("dividends")[:2]
+    relabel(raw, "PaymentsOfDividendsCommonStock", "PaymentsOfDividends",
+            move=lambda r: r["form"] == "10-Q", copy=lambda r: r["end"] == "2020-08-31")
+    assert Company(raw).ttm("dividends")[:2] == pytest.approx(want)
+    shared = next(r for r in rows(raw, "PaymentsOfDividends") if r["end"] == "2020-08-31")
+    rows(raw, "PaymentsOfDividends").append({**shared, "val": 1.0, "filed": "2021-10-10"})
+    assert Company(raw).ttm("dividends")[1] == date(2025, 8, 31)
+
+
+def test_net_interest_reported_as_income_less_expense_becomes_an_expense():
+    raw = raw_company()
+    want = Company(raw).annual("interest", 2025).value
+    relabel(raw, "InterestExpense", "InterestIncomeExpenseNonoperatingNet")
+    net = rows(raw, "InterestIncomeExpenseNonoperatingNet")
+    net[:] = [{**r, "val": -r["val"] if r["end"] > "2020-12-31" else r["val"]} for r in net]
+    c = Company(raw)
+    assert c.annual("interest", 2025).value == want
+    assert c.annual("interest", 2020) is None   # interest earned is not an expense
+
+
+@pytest.mark.parametrize("item,old,new", [
+    ("net_income", "NetIncomeLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"),
+    ("interest", "InterestExpense", "InterestAndDebtExpense"),
+    ("stock_comp", "ShareBasedCompensation", "AllocatedShareBasedCompensationExpense")])
+def test_less_common_labels_are_found(item, old, new):
+    raw = raw_company()
+    want = Company(raw).annual(item, 2025).value
+    relabel(raw, old, new)
+    assert Company(raw).annual(item, 2025).value == want
+
+
 def test_other_label_is_used_for_years_the_first_one_lacks():
     raw = raw_company()
     r = rows(raw, "Revenues")
@@ -68,3 +110,8 @@ def test_company_without_10k_figures_is_refused():
 def test_link_points_at_the_filing():
     assert Company(raw_company(cik=909832)).filing_url("0000909832-25-000101") == (
         "https://www.sec.gov/Archives/edgar/data/909832/000090983225000101/0000909832-25-000101-index.htm")
+
+
+def test_sec_suffix_is_dropped_from_the_name():
+    assert Company(raw_company(name="EXAMPLE CORP /NEW")).name == "EXAMPLE CORP"
+    assert Company(raw_company(name="EXAMPLE CORP /DE/")).name == "EXAMPLE CORP"

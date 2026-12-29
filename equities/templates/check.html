@@ -18,4 +18,7 @@ report</a></p>
 <td>{{ i.fact.tag }}</td><td><a href="{{ i.url }}" rel="noreferrer">{{ i.fact.form }},
 {{ i.fact.filed }}</a></td></tr>{% endfor %}
 </table></div>
+{% if used %}<p>Used in the report: debt {{ used.debt|money }}, cash and short-term investments {{ used.cash|money }},
+gross profit {{ used.gross_profit|money }}. Debt includes finance leases but not operating leases. Not every
+figure above is used, because companies report debt and leases in overlapping ways.</p>{% endif %}
 {% endblock %}

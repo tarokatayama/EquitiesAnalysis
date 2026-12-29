@@ -20,24 +20,56 @@ def value(fact):
     return fact.value if fact else None
 
 
+def _finance_leases(get):
+    """What is owed on finance leases, or None. Companies disclose it in different ways."""
+    total = value(get("finance_leases"))
+    if total is None and get("finance_leases_long"):
+        total = value(get("finance_leases_long")) + (value(get("finance_leases_current")) or 0)
+    if total is None:
+        total = sub(value(get("finance_lease_payments")),
+                    value(get("finance_lease_future_interest")))
+    return total
+
+
 def _debt(get):
-    """Total borrowings, excluding operating leases. None if nothing is reported."""
-    long, current = value(get("debt_long")), value(get("debt_long_current"))
-    short, total = value(get("debt_short")), value(get("debt_total"))
+    """Total borrowings and finance leases, excluding operating leases.
+
+    None if nothing is reported.
+    """
+    current, short = value(get("debt_long_current")), value(get("debt_short"))
     current_total = value(get("debt_current_total"))
-    if long is not None:
+
+    def with_current(long, current):
         near = current_total if current_total is not None else (current or 0) + (short or 0)
         return long + near
+    long = value(get("debt_and_leases_long"))
+    if long is not None:
+        both = value(get("debt_and_leases_current"))
+        return with_current(long, current if both is None else both)
+    total = value(get("debt_and_leases_total"))
     if total is not None:
         return total + (short or 0)
-    parts = [x for x in (current_total, current, short) if x is not None]
-    return max(parts) if parts else None
+
+    leases = _finance_leases(get)
+    long, total = value(get("debt_long")), value(get("debt_total"))
+    if long is not None:
+        debt = with_current(long, current)
+    elif total is not None:
+        debt = total + (short or 0)
+    else:
+        debt = max((x for x in (current_total, current, short) if x is not None), default=None)
+    return leases if debt is None else debt + (leases or 0)
 
 
 def _balance(get):
-    cash = value(get("cash"))
-    if cash is not None:
-        cash += value(get("short_investments")) or 0
+    if not get("assets"):
+        # No balance sheet for this date, so a missing debt figure doesn't mean no debt.
+        return {"cash": None, "debt": None, "equity": None, "minority": 0}
+    cash = value(get("cash_and_short"))
+    if cash is None:
+        cash = value(get("cash"))
+        if cash is not None:
+            cash += value(get("short_investments")) or 0
     return {"cash": cash, "debt": _debt(get), "equity": value(get("equity")),
             "minority": value(get("minority")) or 0}
 
@@ -62,10 +94,21 @@ def _ratios(m):
     return m
 
 
+def _set_gross_profit(m, company):
+    """Use the company's own gross profit only if it still reports one.
+
+    A stray figure from one old year may be defined differently, for example
+    without membership fees, and would look like a jump in margin.
+    """
+    calculated = sub(m["revenue"], m["cost_of_revenue"])
+    reports_it = company.annual("gross_profit", max(company.year_ends)) is not None
+    if m["gross_profit"] is None or (calculated is not None and not reports_it):
+        m["gross_profit"] = calculated
+
+
 def _flows(company, year):
-    m = {k: value(company.annual(k, year)) for k in FLOWS}
-    if m["gross_profit"] is None:
-        m["gross_profit"] = sub(m["revenue"], value(company.annual("cost_of_revenue", year)))
+    m = {k: value(company.annual(k, year)) for k in FLOWS + ["cost_of_revenue"]}
+    _set_gross_profit(m, company)
     return m
 
 
@@ -105,22 +148,29 @@ def _roic(m, prev):
 
 def last_12_months(company):
     """Flows for the last 12 months plus the latest balance sheet."""
-    m, ends = {}, set()
-    for k in FLOWS + ["cost_of_revenue"]:
-        got = None if k == "shares" else company.ttm(k)
-        m[k] = got[0] if got else None
-        if got and k in ("revenue", "net_income", "operating_income", "eps",
-                         "operating_cash_flow", "capex"):
-            ends.add(got[1])
-    if m["gross_profit"] is None:
-        m["gross_profit"] = sub(m["revenue"], m["cost_of_revenue"])
+    got = {k: company.ttm(k) for k in FLOWS + ["cost_of_revenue"] if k != "shares"}
+    end = max((g[1] for g in got.values() if g), default=None)
+    # Mixing periods would corrupt every ratio, so an older figure is left out and named.
+    m = {k: g[0] if g and g[1] == end else None for k, g in got.items()}
+    m["shares"] = None
+    m["end"], m["outdated"] = end, [k for k, g in got.items() if g and g[1] != end]
+    _set_gross_profit(m, company)
+
     when = company.latest_balance_date()
-    m.update(_balance(lambda item: company.balance(item, when)) if when else
-             dict(cash=None, debt=None, equity=None, minority=0))
+    year_end = max(company.year_ends.values())
+    m["leases_date"] = None
+
+    def latest(item):
+        if item.startswith("finance_lease") and m["leases_date"]:
+            return company.balance(item, year_end)
+        return company.balance(item, when)
+    if (when and when > year_end and _finance_leases(latest) is None
+            and not latest("debt_and_leases_long") and not latest("debt_and_leases_total")
+            and _finance_leases(lambda item: company.balance(item, year_end)) is not None):
+        # Many companies only disclose finance leases once a year.
+        m["leases_date"] = year_end
+    m.update(_balance(latest) if when else dict(cash=None, debt=None, equity=None, minority=0))
     _ratios(m)
-    m["end"] = max(ends) if ends else None
-    # Mixing periods would corrupt every ratio, so say so rather than hide it.
-    m["mixed_periods"] = len(ends) > 1
     m["balance_date"] = when
     # Year-on-year measures belong to full years only.
     m.update(revenue_growth=None, eps_growth=None, roic=None)
@@ -160,7 +210,8 @@ def pe_history(company, rows, price_on):
     out = []
     for r in rows:
         eps = company.annual("eps", r["year"])
-        price = price_on(eps.first_filed) if eps else None
+        reported = company.report_date(r["year"])
+        price = price_on(reported) if eps and reported else None
         out.append({"year": r["year"], "pe": div(price, eps.value if eps else None)})
     return out
 

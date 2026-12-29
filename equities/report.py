@@ -18,6 +18,14 @@ def _try(fetch, name, warnings):
         return None, None
 
 
+# Items shown in the last-12-months column, by the name used in warnings.
+SHOWN = {"revenue": "revenue", "cost_of_revenue": "cost of revenue",
+         "operating_income": "operating income", "net_income": "net income",
+         "eps": "earnings per share", "operating_cash_flow": "operating cash flow",
+         "capex": "capex", "interest": "interest", "buybacks": "buybacks",
+         "dividends": "dividends", "stock_comp": "stock compensation"}
+
+
 def load(ticker, refresh=False):
     """Everything known about one company."""
     # The SEC writes share classes as BRK-B, as Yahoo does.
@@ -43,9 +51,10 @@ def load(ticker, refresh=False):
 
     rows, ttm = metrics.annual_table(company), metrics.last_12_months(company)
     price = quote.get("currentPrice") or (hist["closes"][-1] if hist else None)
-    if ttm["mixed_periods"]:
-        warnings.append(f"{ticker}: some 12-month figures end on different dates, because the "
-                        "company changed how it labels an item. Treat its ratios with care.")
+    outdated = [name for item, name in SHOWN.items() if item in ttm["outdated"]]
+    if outdated:
+        warnings.append(f"{ticker}: no 12-month figure for {', '.join(outdated)}, because the "
+                        "latest quarterly report leaves it out or labels it differently.")
     if ttm["debt"] is None:
         warnings.append(f"{ticker}: no debt figure was found in its latest filing, so debt is "
                         "treated as zero. Check the balance sheet.")
@@ -127,7 +136,10 @@ def build(ticker, refresh=False):
 
 
 def audit(company, year):
-    """Every filing figure behind one year, with its label and a link to the filing."""
+    """Every filing figure behind one year, with its label and a link to the filing.
+
+    Not every one is used: debt, for example, is reported in overlapping ways.
+    """
     out = []
     for item in facts.TAGS:
         f = company.annual(item, year)

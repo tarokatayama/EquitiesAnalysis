@@ -55,15 +55,17 @@ def save_peers(ticker, peers):
     _write(data_dir() / "peers.json", saved)
 
 
-def cached(key, max_age, fetch, refresh=False):
+def cached(key, max_age, fetch, refresh=False, usable=lambda value: True):
     """Return (value, fetched_at, error).
+
+    A saved copy that is not `usable` is fetched again whatever its age.
 
     If fetching fails but an older copy exists, the older copy is returned with
     the error, so the report can say that it is out of date.
     """
     path = data_dir() / "cache" / (re.sub(r"[^A-Za-z0-9_.-]", "_", key) + ".json")
     old = _read(path)
-    if old and not refresh and time.time() - old["at"] < max_age:
+    if old and usable(old["value"]) and not refresh and time.time() - old["at"] < max_age:
         return old["value"], old["at"], None
     try:
         value = fetch()

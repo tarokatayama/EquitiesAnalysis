@@ -29,7 +29,7 @@ def raw_company(name="Example Stores", cik=1, scale=1.0, margin=0.05, years=rang
         add("WeightedAverageNumberOfDilutedSharesOutstanding", 1e8, start, end, form, filed, "shares")
 
     def balance(rev, end, form, filed):
-        for tag, v in {"CashAndCashEquivalentsAtCarryingValue": rev * .04, "StockholdersEquity": rev * .1,
+        for tag, v in {"Assets": rev * .3, "CashAndCashEquivalentsAtCarryingValue": rev * .04, "StockholdersEquity": rev * .1,
                        "LongTermDebtNoncurrent": rev * .05, "LongTermDebtCurrent": rev * .01}.items():
             add(tag, v, None, end, form, filed)
 
