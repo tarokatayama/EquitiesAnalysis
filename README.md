@@ -41,6 +41,8 @@ www.sec.gov, not only the SEC data feed the tool reads.
   comparison years were checked too.
 - Revenue, cost of revenue, operating and pretax income, tax, net income, interest, diluted EPS and
   shares, operating cash flow, capex, buybacks, dividends, stock compensation, cash, debt, equity.
+- Each 10-K shows three years of income and cash flow but two balance sheets, so cash, debt and
+  equity were compared for two years per filing (Costco: 2022, 2023, 2025 and 2026).
 - Last-12-month figures for all five, recalculated from the latest 10-K and 10-Q.
 - Trailing PE against Yahoo for Costco, Target, BJ's and Kroger; revenue and gross margin for all
   of those but Target. No difference was over 5%.
