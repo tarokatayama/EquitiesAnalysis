@@ -99,6 +99,7 @@ def test_partial_quote_is_retried_and_not_kept_for_the_day(monkeypatch):
     full = {**partial, "currentPrice": 10.0, "marketCap": 1e9, "industryKey": "x"}
     answers = [partial, partial, partial, full]
     monkeypatch.setattr(market, "RETRY_AFTER", 0)
+    monkeypatch.setattr(market, "_yfinance", lambda: yfinance)
     monkeypatch.setattr(yfinance, "Ticker", lambda t: type("T", (), {"info": answers.pop(0)}))
     assert market.quote("X")[0]["currentPrice"] is None
     assert market.quote("X")[0]["currentPrice"] == 10.0
@@ -109,3 +110,29 @@ def test_price_is_the_last_close_before_a_weekend():
     price_on = market.price_lookup({"dates": ["2024-01-05"], "closes": [10.0]})
     from datetime import date
     assert price_on(date(2024, 1, 7)) == 10.0 and price_on(date(2024, 3, 1)) is None
+
+
+def test_yahoo_cookie_comes_from_the_price_host(monkeypatch):
+    from yfinance import data
+    asked, saved = [], []
+
+    class Session:
+        cookies = {}
+
+        def get(self, url, **k):
+            asked.append(url)
+            self.cookies = type("Jar", (), {"get": lambda self, name, domain: "x"})()
+
+    class Data:
+        _cookie, _session = None, Session()
+
+        def _load_cookie_curlCffi(self):
+            return bool(saved)
+
+        def _save_cookie_curlCffi(self):
+            saved.append(True)
+    fake = Data()
+    monkeypatch.setattr(data, "YfData", lambda: fake)
+    market._yfinance()
+    market._yfinance()
+    assert asked == [market.COOKIE_URL] and saved == [True]

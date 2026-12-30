@@ -4,6 +4,7 @@ Yahoo can change or block this at any time, so nothing else may depend on it:
 the report must still work from filings alone.
 """
 import math
+import threading
 import time
 from bisect import bisect_right
 from datetime import date
@@ -19,6 +20,9 @@ FIELDS = ["shortName", "quoteType", "currency", "currentPrice", "marketCap", "tr
 # Yahoo sometimes answers with only part of a quote.
 ESSENTIAL = ["currentPrice", "marketCap", "industryKey"]
 
+COOKIE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/SPY"
+_cookie_lock = threading.Lock()
+
 
 class MarketError(Exception):
     pass
@@ -32,9 +36,30 @@ def complete(q):
     return all(q.get(k) is not None for k in ESSENTIAL)
 
 
+def _yfinance():
+    """yfinance, holding a Yahoo cookie. Quotes and industries are refused without one.
+
+    yfinance gets its cookie from fc.yahoo.com or guce.yahoo.com, which some networks and ad
+    blockers intercept. The price host sets the same cookie, so take it from there and save it
+    where yfinance looks first. This uses yfinance internals: recheck it when upgrading.
+    """
+    import yfinance as yf
+    try:
+        from yfinance.data import YfData
+        data = YfData()
+        with _cookie_lock:
+            if data._cookie is None and not data._load_cookie_curlCffi():
+                data._session.get(COOKIE_URL, timeout=10)
+                if data._session.cookies.get("A3", domain=".yahoo.com"):
+                    data._save_cookie_curlCffi()
+    except Exception:  # yfinance then tries its own way, and callers handle its failure
+        pass
+    return yf
+
+
 def quote(ticker, refresh=False):
     def fetch():
-        import yfinance as yf
+        yf = _yfinance()
         best = {}
         for attempt in range(2):
             if attempt:
@@ -53,7 +78,7 @@ def quote(ticker, refresh=False):
 def history(ticker, refresh=False):
     """Closing prices (adjusted for splits, not dividends) and the splits themselves."""
     def fetch():
-        import yfinance as yf
+        yf = _yfinance()
         df = yf.Ticker(ticker).history(period="max", auto_adjust=False, actions=True)
         if df.empty:
             raise MarketError("Yahoo returned no price history.")
@@ -81,7 +106,7 @@ def price_lookup(hist):
 def industry_companies(industry_key, refresh=False):
     """Tickers of the largest companies in a Yahoo industry."""
     def fetch():
-        import yfinance as yf
+        yf = _yfinance()
         df = yf.Industry(industry_key).top_companies
         if df is None or df.empty:
             raise MarketError("Yahoo returned no companies for this industry.")
