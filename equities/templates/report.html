@@ -15,6 +15,12 @@
  · 12-month figures to {{ m.ttm.end or 'unknown' }}{% if r.filing_url %}
  · <a href="{{ r.filing_url }}" rel="noreferrer">Latest 10-K</a>{% endif %}
  · <a href="/stock/{{ m.ticker }}/check">Check the figures</a></p>
+{% if r.prices %}<section class="price" aria-label="Share price">
+<div class="pricebar"><span role="group" aria-label="Period">{% for p in r.prices.periods %}<button type="button" data-period="{{ loop.index0 }}" aria-pressed="false">{{ p.name }}</button>{% endfor %}</span>
+<span id="price-change" aria-live="polite"></span></div>
+<div class="chart wide" id="price-chart"></div>
+<p class="muted">Daily closing price from Yahoo, adjusted for stock splits, without dividends. The axis fits the price range, so it may not start at zero.</p>
+</section>{% else %}<p class="note">No price graph: Yahoo's price history is unavailable.</p>{% endif %}
 {% if r.financial %}<p class="note"><b>Not well supported.</b> This is a bank, insurer, broker or
 property company. Margins, capex, ROIC and EV/EBIT are poor guides to these businesses.</p>{% endif %}
 {% if r.warnings %}<div class="note"><b>Data problems</b><ul>{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
@@ -22,11 +28,16 @@ property company. Margins, capex, ROIC and EV/EBIT are poor guides to these busi
 {% for d in r.disagreements %}<li>{{ d.name }}: {% if d.kind == 'money' %}{{ d.ours|money }} from filings, {{ d.yahoo|money }} on Yahoo{% elif d.kind == 'percent' %}{{ d.ours|pct }} from filings, {{ d.yahoo|pct }} on Yahoo{% else %}{{ d.ours|num }} from filings, {{ d.yahoo|num }} on Yahoo{% endif %}</li>{% endfor %}</ul></div>{% endif %}
 
 <h2>Strengths and concerns</h2>
+{% if r.no_peers %}<p class="note"><b>{{ r.no_peers }}</b> Rules that compare with peers were not checked.</p>{% endif %}
 <div class="cols">{% for kind, empty in (('strength', 'No strength rules were met.'), ('concern', 'No concern rules were met.')) %}<div>
-{% for f in r.flags if f.kind == kind %}<div class="flag {{ kind }}"><b>{{ f.title }}</b>
+{% for f in r.flags if f.kind == kind %}<div class="flag {{ kind }}"><b>{{ f.title }}</b>{% if f.provisional %} <span class="tag">provisional</span>{% endif %}
 <div>{{ f.numbers }}</div><div class="muted">Rule: {{ f.rule }}.</div></div>
 {% else %}<p class="muted">{{ empty }}</p>{% endfor %}</div>{% endfor %}</div>
-{% if r.unchecked %}<p class="muted">Not checked, for lack of data: {{ r.unchecked|join('; ') }}.</p>{% endif %}
+{% if r.flags|selectattr('provisional')|list %}<p class="muted">Provisional flags rest on suggested peers. <a href="#peers">Confirm the peers</a> to settle them.</p>{% endif %}
+<details><summary>Scorecard: all {{ r.scorecard|length }} rules</summary>
+<div class="scroll"><table class="score"><tr><th>Rule</th><th>Result</th><th>Numbers</th><th>Cutoffs</th></tr>
+{% for f in r.scorecard %}<tr><td>{{ f.name }}</td><td class="{{ f.kind }}"><b>{{ {'strength': 'Strength', 'concern': 'Concern', 'neither': 'Neither', 'unchecked': 'Not checked'}[f.kind] }}</b>{% if f.provisional %} <span class="tag">provisional</span>{% endif %}</td><td>{{ f.numbers }}</td><td class="muted">{{ f.rule }}</td></tr>
+{% endfor %}</table></div></details>
 
 <h2>Valuation</h2>
 {% if m.pe_warning %}<p class="note"><b>PE is not a good guide here.</b> {{ m.pe_warning }} Look at EV/EBIT and free cash flow yield, and at several years rather than one.</p>{% endif %}
@@ -34,15 +45,19 @@ property company. Margins, capex, ROIC and EV/EBIT are poor guides to these busi
 <tr><th>Company</th><th>Price</th><th>Market value</th><th>PE</th><th>Forward PE</th><th>EV/EBIT</th><th>Free cash flow yield</th></tr>
 <tr class="self"><td>{{ m.ticker }}</td>{{ valuation(m) }}</tr>
 {% for p in r.peers %}<tr><td><a href="/stock/{{ p.ticker }}">{{ p.ticker }}</a></td>{{ valuation(p) }}</tr>{% endfor %}
-<tr class="mid"><td>Peer median</td><td></td><td></td><td>{{ r.peer_pe_median|num }}</td><td></td><td>{{ r.peer_ev_ebit_median|num }}</td><td>{{ r.peer_fcf_yield_median|pct }}</td></tr>
+{% if r.peers %}<tr class="mid"><td>Peer median{% if r.peers|length < 3 %} (only {{ r.peers|length }} peer{{ "s" if r.peers|length > 1 }}){% endif %}</td><td></td><td></td><td>{{ r.peer_pe_median|num }}</td><td></td><td>{{ r.peer_ev_ebit_median|num }}</td><td>{{ r.peer_fcf_yield_median|pct }}</td></tr>{% endif %}
 <tr><td>{{ m.ticker }}'s own median</td><td></td><td></td><td>{{ r.own_pe_median|num }}</td><td></td><td></td><td></td></tr>
 </table></div>
 <p class="muted">Price, market value and forward PE come from Yahoo. The rest is calculated from SEC
 filings and those prices. * marks a PE distorted by unusual earnings, which the peer median leaves out.</p>
 {{ chart('pe') }}
-<form method="post" action="/stock/{{ m.ticker }}/peers"><label>Peers
+<form id="peers" method="post" action="/stock/{{ m.ticker }}/peers"><label>Peers
 <input name="peers" size="42" value="{{ r.peer_tickers|join(', ') }}"></label> <button>Save peers</button></form>
-{% if r.peers_suggested %}<p class="muted">These peers are Yahoo's largest companies in the same industry. Remove any that aren't real competitors.</p>{% endif %}
+{% if r.peers_confirmed %}<form method="post" action="/stock/{{ m.ticker }}/peers/suggest"><p class="muted">You confirmed this list. <button>Suggest again</button> replaces it with suggestions.</p></form>
+{% else %}<p class="muted">{% if r.peer_tickers %}These are only suggestions: Yahoo's largest companies in the same industry. Remove any
+that aren't real competitors, add any that are missing, then save to confirm.{% else %}Add any competitors you know of.{% endif %}
+Saving an empty list records that there are no true competitors.
+{% if r.too_small and r.peer_tickers|length < 8 %}Left out for being worth less than 1% of {{ m.ticker }}: {{ r.too_small[:5]|join(', ') }}{% if r.too_small|length > 5 %} and {{ r.too_small|length - 5 }} more{% endif %}.{% endif %}</p>{% endif %}
 
 <h2>Growth and profitability</h2>
 <div class="cols">{{ chart('roic') }}{{ chart('operating_margin') }}</div>
@@ -141,6 +156,71 @@ for (const box of document.querySelectorAll("[data-chart]")) {
   svg.addEventListener("focus", () => move(at));
   svg.addEventListener("keydown", e => { const by = {ArrowLeft: -1, ArrowRight: 1}[e.key];
     if (by) { e.preventDefault(); move(at + by); } });
+}
+
+const prices = {{ r.prices|tojson }};
+if (prices) {
+  const box = document.getElementById("price-chart"), change = document.getElementById("price-change");
+  const buttons = [...document.querySelectorAll("[data-period]")];
+  const usd = v => "$" + v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const day = (d, o) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", ...o});
+  const full = d => day(d, {year: "numeric", month: "short", day: "numeric"});
+  const draw = k => {
+    const p = prices.periods[k], dates = prices.dates.slice(p.start), v = prices.closes.slice(p.start);
+    buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === k));
+    change.replaceChildren();
+    if (p.change !== null)
+      html(change, "b", "", (p.change < 0 ? "−" : "+") + Math.abs(p.change * 100).toFixed(1) + "%");
+    change.append(` from ${full(dates[0])} to ${full(dates.at(-1))}`);
+    if (p.short) html(change, "span", "muted", ` · Prices only go back to ${full(dates[0])}, less than ${p.name}.`);
+    box.replaceChildren();
+    const W = Math.max(300, box.clientWidth), H = 260, L = 56, R = 14, T = 12, B = 26, n = v.length - 1;
+    const min = Math.min(...v), max = Math.max(...v), st = step(max - min || max * 0.02 || 1);
+    const lo = Math.floor(min / st) * st, hi = Math.max(lo + st, Math.ceil(max / st) * st);
+    const x = i => L + i * (W - L - R) / Math.max(1, n), y = q => T + (hi - q) * (H - T - B) / (hi - lo);
+    const svg = el(box, "svg", {viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img",
+      "aria-label": `Share price over ${p.name}, from ${usd(v[0])} to ${usd(v[n])}. Use the arrow keys to read each day.`});
+    for (let i = 0; i <= Math.round((hi - lo) / st); i++) {
+      const q = lo + i * st;
+      el(svg, "line", {x1: L, x2: W - R, y1: y(q), y2: y(q), stroke: "var(--line)"});
+      el(svg, "text", {x: L - 8, y: y(q) + 4, "text-anchor": "end", "font-size": 12, fill: "var(--muted)"},
+        "$" + q.toLocaleString("en-US", {minimumFractionDigits: st < 1 ? 2 : 0, maximumFractionDigits: st < 1 ? 2 : 0}));
+    }
+    const span = (Date.parse(dates[n]) - Date.parse(dates[0])) / 864e5;
+    const form = span > 800 ? {year: "numeric"} : span > 60 ? {month: "short", year: "2-digit"} : {month: "short", day: "numeric"};
+    const ticks = Math.min(n, W < 480 ? 3 : 5);
+    let marks = Array.from({length: ticks + 1}, (_, i) => Math.round(i * n / ticks));
+    if (span > 800) marks = dates.flatMap((d, i) => i && d.slice(0, 4) !== dates[i - 1].slice(0, 4) ? [i] : []);
+    for (const i of marks)
+      el(svg, "text", {x: x(i), y: H - 6, "text-anchor": x(i) > W - R - 24 ? "end" : x(i) < L + 24 ? "start" : "middle",
+        "font-size": 12, fill: "var(--muted)"}, day(dates[i], form));
+    el(svg, "path", {d: v.map((q, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(q).toFixed(1)}`).join(""),
+      fill: "none", stroke: "var(--s1)", "stroke-width": 2, "stroke-linejoin": "round"});
+    const hair = el(svg, "line", {y1: T, y2: H - B, stroke: "var(--muted)", visibility: "hidden"});
+    const dot = el(svg, "circle", {r: 4, fill: "var(--s1)", stroke: "var(--bg)", "stroke-width": 2, visibility: "hidden"});
+    const tip = html(box, "div", "tip"); tip.hidden = true;
+    let at = n;
+    const move = i => {
+      at = Math.max(0, Math.min(n, i));
+      hair.setAttribute("x1", x(at)); hair.setAttribute("x2", x(at));
+      dot.setAttribute("cx", x(at)); dot.setAttribute("cy", y(v[at]));
+      for (const e of [hair, dot]) e.setAttribute("visibility", "visible");
+      tip.replaceChildren(); html(tip, "div", "muted", full(dates[at])); html(tip, "b", "", usd(v[at]));
+      tip.hidden = false;
+      const px = x(at) / W * box.clientWidth;
+      tip.style.left = (px > box.clientWidth / 2 ? px - tip.offsetWidth - 12 : px + 12) + "px";
+    };
+    const hide = () => { tip.hidden = true; for (const e of [hair, dot]) e.setAttribute("visibility", "hidden"); };
+    svg.addEventListener("pointermove", e => { const b = svg.getBoundingClientRect();
+      move(Math.round(((e.clientX - b.left) / b.width * W - L) / (W - L - R) * n)); });
+    svg.addEventListener("pointerleave", hide); svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", () => move(at));
+    svg.addEventListener("keydown", e => { const by = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+      if (by) { e.preventDefault(); move(at + by); } });
+  };
+  let shown = prices.periods.length - 1, width = 0;
+  buttons.forEach((b, i) => b.addEventListener("click", () => draw(shown = i)));
+  new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; draw(shown); } }).observe(box);
 }
 </script>
 {% endblock %}

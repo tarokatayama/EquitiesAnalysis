@@ -104,11 +104,11 @@ def price_lookup(hist):
 
 
 def industry_companies(industry_key, refresh=False):
-    """Tickers of the largest companies in a Yahoo industry."""
+    """[ticker, share of the industry's market value] for its largest companies."""
     def fetch():
         yf = _yfinance()
         df = yf.Industry(industry_key).top_companies
         if df is None or df.empty:
             raise MarketError("Yahoo returned no companies for this industry.")
-        return [str(s).upper() for s in df.index]
-    return store.cached(f"industry_{industry_key}", 7 * store.DAY, fetch, refresh)[0]
+        return [[str(s).upper(), _number(float(w))] for s, w in df["market weight"].items()]
+    return store.cached(f"industry_weights_{industry_key}", 7 * store.DAY, fetch, refresh)[0]

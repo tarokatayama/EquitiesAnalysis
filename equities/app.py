@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, redirect, render_template, request, url_for
 
-from . import facts, metrics, report, sec, store
+from . import facts, flags, metrics, report, sec, store
 
 TICKER = re.compile(r"^[A-Z][A-Z0-9]{0,5}(-[A-Z]{1,2})?$")
 LOCAL = {"127.0.0.1", "localhost"}
@@ -83,21 +83,24 @@ def create_app():
     @app.get("/stock/<ticker>")
     def show(ticker):
         r = report.build(ticker_or_404(ticker))
-        main, peers = r["main"], r["peers"]
+        main = r["main"]
 
-        def peer_median(key):
-            by_year = {}
-            for p in peers:
+        def comparison(key):
+            found = {y["year"]: [] for y in main["rows"]}
+            used = [p["ticker"] for p in r["compared"]
+                    if any(row[key] is not None and row["year"] in found for row in p["rows"])]
+            for p in r["compared"]:
                 for row in p["rows"]:
-                    if row[key] is not None:
-                        by_year.setdefault(row["year"], []).append(row[key])
-            return [metrics.med(by_year[y["year"]]) if len(by_year.get(y["year"], [])) >= 2
-                    else None for y in main["rows"]]
+                    if row[key] is not None and row["year"] in found:
+                        found[row["year"]].append(row[key])
+            label = flags.peer_label(used).removeprefix("the ")
+            return {"name": label[:1].upper() + label[1:],
+                    "values": [metrics.med(v) for v in found.values()]}
         charts = [
             {"id": key, "title": title, "years": [x["year"] for x in main["rows"]],
              "format": "percent",
              "series": [{"name": main["ticker"], "values": [x[key] for x in main["rows"]]},
-                        {"name": "Peer median", "values": peer_median(key)}]}
+                        comparison(key)]}
             for key, title in (("roic", "Return on invested capital"),
                                ("operating_margin", "Operating margin"),
                                ("capex_to_revenue", "Capex as a share of revenue"))]
@@ -110,9 +113,18 @@ def create_app():
     @app.post("/stock/<ticker>/peers")
     def peers(ticker):
         t = ticker_or_404(ticker)
-        chosen = [clean(x) for x in re.split(r"[\s,]+", request.form.get("peers", "")) if x]
-        chosen = [x for x in dict.fromkeys(chosen) if x and x != t][:12]
+        typed = [x for x in re.split(r"[\s,]+", request.form.get("peers", "")) if x]
+        chosen = [x for x in dict.fromkeys(map(clean, typed)) if x and x != t][:12]
+        if typed and not chosen:   # only an empty box means that there are no competitors
+            return render_template("home.html", error=f"No usable peer tickers were entered, so "
+                                   f"the peers of {t} were not changed."), 422
         store.save_peers(t, chosen)
+        return redirect(url_for("show", ticker=t))
+
+    @app.post("/stock/<ticker>/peers/suggest")
+    def suggest_again(ticker):
+        t = ticker_or_404(ticker)
+        store.forget_peers(t)
         return redirect(url_for("show", ticker=t))
 
     @app.post("/stock/<ticker>/refresh")

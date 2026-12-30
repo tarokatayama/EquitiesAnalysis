@@ -45,7 +45,7 @@ def save_settings(**changes):
 
 
 def get_peers(ticker):
-    """The saved peer list, or None if one has never been saved."""
+    """The peers the user confirmed. Empty means none exist; None means not yet confirmed."""
     return (_read(data_dir() / "peers.json") or {}).get(ticker)
 
 
@@ -53,6 +53,12 @@ def save_peers(ticker, peers):
     saved = _read(data_dir() / "peers.json") or {}
     saved[ticker] = peers
     _write(data_dir() / "peers.json", saved)
+
+
+def forget_peers(ticker):
+    saved = _read(data_dir() / "peers.json") or {}
+    if saved.pop(ticker, None) is not None:
+        _write(data_dir() / "peers.json", saved)
 
 
 def cached(key, max_age, fetch, refresh=False, usable=lambda value: True):

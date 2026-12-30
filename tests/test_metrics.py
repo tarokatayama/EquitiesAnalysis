@@ -150,21 +150,83 @@ def test_losses_give_no_pe():
     assert metrics.valuation(ttm, 50.0, 5e9)["pe"] is None
 
 
+def table(margin, **k):
+    return metrics.annual_table(Company(raw_company(margin=margin, **k)))
+
+
+def peer(ticker, margin, pe=20.0, ev_ebit=10.0, **k):
+    return {"ticker": ticker, "rows": table(margin, **k), "pe": pe, "ev_ebit": ev_ebit}
+
+
+def score(rows=None, value=None, peers=(), own_pes=(30.0,) * 10, **k):
+    got = flags.evaluate(rows or table(0.08), value or {"pe": 40.0, "ev_ebit": 10.0},
+                         list(peers), own_pes, **k)
+    return {r["name"]: r for r in got}
+
+
+THREE = [peer("AAA", 0.03), peer("BBB", 0.04), peer("CCC", 0.02)]
+
+
 def test_flags_against_peers():
-    def table(m):
-        return metrics.annual_table(Company(raw_company(margin=m)))
-    c = Company(raw_company(margin=0.08))
-    found, _ = flags.evaluate(table(0.08), metrics.last_12_months(c), {"pe": 40.0},
-                              [table(0.03), table(0.04)], [20.0, 22.0], [30.0] * 10)
-    titles = {f["title"]: f["kind"] for f in found}
-    assert titles["Return on invested capital consistently above peers"] == "strength"
+    got = score(peers=THREE)
+    titles = {r["title"]: r["kind"] for r in flags.raised(got.values())}
+    assert titles["Return on invested capital consistently above the peer median"] == "strength"
     assert titles["PE is high against the peer median"] == "concern"
     assert titles["PE is high against its own history"] == "concern"
-    assert all(f["rule"] and f["numbers"] for f in found)
+    assert all(r["rule"] and r["numbers"] for r in got.values())
+    assert got["EV/EBIT against peers"]["kind"] == "neither"
 
 
-def test_rules_without_data_are_listed_not_passed():
-    c = Company(raw_company(years=range(2024, 2026)))
-    _, unchecked = flags.evaluate(metrics.annual_table(c), metrics.last_12_months(c),
-                                  {"pe": 20.0}, [], [], [])
-    assert len(unchecked) >= 6
+def test_every_rule_is_listed_even_without_data():
+    rows = metrics.annual_table(Company(raw_company(years=range(2024, 2026))))
+    got = score(rows, {"pe": None, "ev_ebit": None}, own_pes=[], no_peers="None exist.")
+    assert len(got) == len(score(peers=THREE)) == 10
+    assert {r["kind"] for r in got.values()} == {"unchecked"}
+    assert got["Operating margin against peers"]["numbers"] == "None exist."
+
+
+def test_one_or_two_peers_are_enough_and_named():
+    one, two = score(peers=THREE[:1]), score(peers=THREE[:2])
+    name = "Operating margin against peers"
+    assert one[name]["title"] == "Operating margin consistently above AAA (only 1 peer)"
+    assert two[name]["title"].endswith("above the midpoint of AAA and BBB (only 2 peers)")
+    assert one["PE against peers"]["title"] == "PE is high against AAA (only 1 peer)"
+
+
+def test_years_with_fewer_peers_are_mentioned():
+    late = [peer(t, 0.03, years=range(2020, 2026)) for t in ("BBB", "CCC")]
+    got = score(peers=[peer("AAA", 0.03), *late])
+    assert "Some years have only 1 peer." in got["Operating margin against peers"]["numbers"]
+
+
+def test_only_flags_that_use_suggested_peers_are_provisional():
+    got = score(peers=THREE, confirmed=False)
+    assert got["PE against peers"]["provisional"]
+    assert not got["PE against its own history"]["provisional"]
+    assert not any(r["provisional"] for r in score(peers=THREE).values())
+
+
+def test_misleading_pe_leaves_ev_ebit_in_place():
+    got = score(peers=THREE, value={"pe": 40.0, "ev_ebit": 13.0}, pe_warning="Peak profits.")
+    for name in ("PE against peers", "PE against its own history"):
+        assert got[name]["kind"] == "unchecked" and "Peak profits." in got[name]["numbers"]
+    assert got["EV/EBIT against peers"]["kind"] == "concern"
+    cheap = score(peers=THREE, value={"pe": 40.0, "ev_ebit": 7.0})
+    assert cheap["EV/EBIT against peers"]["kind"] == "strength"
+
+
+def growing(rate, last=2025):
+    return [{**r, "revenue": 100 * (1 + rate) ** (r["year"] - 2015)}
+            for r in table(0.05) if r["year"] <= last]
+
+
+@pytest.mark.parametrize("rate, kind", [(0.10, "strength"), (0.02, "concern"), (0.08, "neither")])
+def test_growth_against_peers(rate, kind):
+    peers = [{**p, "rows": growing(0.06)} for p in THREE]
+    assert score(growing(rate), peers=peers)["Revenue growth against peers"]["kind"] == kind
+
+
+def test_growth_uses_the_same_years_for_everyone():
+    peers = [{**p, "rows": growing(0.06, last=2024)} for p in THREE]
+    got = score(growing(0.10), peers=peers)["Revenue growth against peers"]
+    assert got["numbers"] == "10.0% a year against 6.0%, 2019 to 2024."

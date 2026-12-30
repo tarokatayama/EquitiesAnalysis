@@ -31,10 +31,17 @@ tr.self td { font-weight:600; } tr.mid td { border-top:2px solid var(--muted); }
 .note ul { margin:4px 0; padding-left:20px; }
 .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:8px 40px; }
 .flag { padding:10px 0; border-bottom:1px solid var(--line); }
-.flag b::before { margin-right:6px; } .strength b::before { content:"▲"; color:var(--good); }
+.flag b::before, .score b::before { margin-right:6px; } .strength b::before { content:"▲"; color:var(--good); }
 .concern b::before { content:"▼"; color:var(--bad); } .flag div { font-size:14px; }
 .chart { position:relative; margin:16px 0; max-width:520px; } .chart svg { width:100%; height:auto; display:block; }
 .chart svg:focus-visible { outline:2px solid var(--s1); }
+.chart.wide { max-width:none; margin:8px 0; min-height:260px; } .price { margin:16px 0; }
+.pricebar { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+.pricebar button { margin-right:6px; } .pricebar [aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+.tag { font-size:12px; font-weight:400; color:var(--muted); border:1px solid var(--muted); border-radius:4px; padding:0 5px; }
+details { margin-top:12px; } summary { cursor:pointer; }
+.score { min-width:760px; } .score th, .score td { text-align:left; white-space:normal; vertical-align:top; }
+.score td:nth-child(2) { white-space:nowrap; }
 .legend { display:flex; gap:16px; font-size:13px; color:var(--muted); }
 .key { display:inline-block; width:16px; height:0; border-top:2px solid; vertical-align:middle;
   margin-right:6px; }
